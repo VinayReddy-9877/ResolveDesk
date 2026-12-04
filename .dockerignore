@@ -1,0 +1,14 @@
+.venv/
+.git/
+**/__pycache__/
+.pytest_cache/
+data/
+artifacts/
+.env
+.env.*
+*.pyc
+*.zip
+*.joblib
+*.safetensors
+*.pt
+
