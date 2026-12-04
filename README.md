@@ -1,1085 +1,395 @@
-# AI Data Analyst Copilot
+# ResolveDesk – LLM Fine-Tuning & Agentic AI for Customer Support Automation
 
-An AI-assisted analytics application that combines **generative AI, large language models (LLMs), prompt engineering, workflow automation, SQL and Excel data processing** in a Streamlit workspace.
+**Author:** K VINAY REDDY
 
-The application uses the Gemini API to translate natural-language business questions into structured SQL and generate summaries from executed query results. It accepts CSV, Excel and Parquet files, prepares them as DuckDB tables, retrieves relevant schema and business metric definitions, and validates generated SQL using SQLGlot before execution.
+ResolveDesk is a customer support prototype that classifies incoming messages and routes them to order, payment, refund or cancellation workflows. It combines a fine-tuned Qwen language model with a LangGraph workflow, a PostgreSQL database and a Streamlit support desk.
 
-The goal is to reduce the manual steps between loading business data, asking a question, running an analysis and reviewing the result. Numerical calculations, statistical tests and forecasts are performed by Python and SQL rather than by the LLM. Generated SQL and query results remain visible for review.
+The model predicts customer intents. The application checks the predicted intents against routing rules, customer ownership and order policies before proposing an action. Refunds and cancellations require reviewer approval. All business records and transactions are simulated.
 
-## AI and Automation Skills
+## Application interface
 
-| Skill | Implementation |
-|---|---|
-| Generative AI and LLM integration | Gemini API for SQL generation and result summarization |
-| Prompt engineering | Task-specific system instructions, schema context, metric definitions, output constraints and insufficient-data handling |
-| Context retrieval | Lexical schema retrieval with a default limit of 14 schema entries |
-| Structured output | Two Pydantic response schemas with JSON validation |
-| AI-assisted workflow automation | Question routing, schema retrieval, SQL generation, validation, execution and reporting |
-| Business process understanding | Translate questions about orders, delivery, value and customer reviews into SQL and predefined metrics |
-| Excel and data processing | Multi-sheet workbook ingestion, header detection, identifier cleanup and profiling across four file formats |
-| AI output validation | Read-only SQL checks, registered-table restrictions and visible query results |
-| Traceability | Session audit trail with SQL, execution status, row counts and query hashes |
-| Evaluation and testing | Deterministic routing benchmark, prompt construction tests and structured output validation |
+![ResolveDesk customer support desk](interface.png)
 
----
+Streamlit support desk with ticket submission, approval queue, model evaluation and monitoring. All customer records and transactions are simulated.
 
-## Application Preview
+## Project highlights
 
-![ AI Data Analyst Copilot](docs/screenshots/copilot_home.png)
+| Metric | Result |
+| --- | ---: |
+| Real customer messages used for domain-adaptive pretraining | 39,410 |
+| Pretraining corpus tokens, including EOS | 1,285,120 |
+| Original supervised training examples | 4,694 |
+| Supported intent categories | 14 |
+| Trainable LoRA parameters | 1,081,344 (0.2184%) |
+| Domain-adapted LoRA exact match on weak-labelled validation (405 examples) | 93.33% |
+| Domain-adapted LoRA micro F1 on the same validation set | 94.94% |
+| QLoRA reduction in peak allocated GPU memory on the AI-assisted held-out benchmark | 50.3% |
+| QLoRA increase in inference throughput on the same benchmark | 37.1% |
+| Automated application tests | 40 passed |
+| Scripted demo workflow cases | 9/9 passed |
 
-### SQL Lab
+The validation score is measured against automatically generated labels. The 93.33% score belongs to the original domain-adapted LoRA adapter, not the final selected continuation adapter. Human-labelled held-out performance is substantially lower. See the [full evaluation report](EVALUATION.md) for results, routing coverage and limitations.
 
-![SQL Lab](docs/screenshots/SQL%20Lab.png)
+## Business problem
 
-### Forecasting
+Support agents receive requests about late deliveries, missing orders, payments and refunds. Each request needs to be understood, checked against business records and routed to an appropriate action. An incorrect refund or cancellation can affect the customer and the business.
 
-![Forecasting](docs/screenshots/ForeCasting.png)
+ResolveDesk separates intent prediction from action authorization. The system reads order and payment records, checks eligibility, proposes permitted actions and sends uncertain requests or changes requiring approval to a human reviewer.
 
----
+## Architecture
 
-## Project Highlights
-
-- Upload and analyze **CSV, XLSX, XLS, and Parquet** files.
-- Load **multi-sheet Excel workbooks** as separate queryable tables.
-- Handle common spreadsheet issues such as blank rows, blank columns, report-title rows, messy headers, and special characters.
-- Profile datasets for **missing values, duplicates, cardinality, data types, completeness, and numeric outliers**.
-- Use **DuckDB** for fast in-process SQL analysis.
-- Use **SQLGlot AST parsing** to validate SQL before execution.
-- Block unsafe **DDL/DML**, multi-statement SQL, external file scans, and unregistered table references.
-- Use the **Gemini API** for natural-language-to-SQL generation and grounded result summaries.
-- Build task-specific prompts with system instructions, schema context and business metric definitions.
-- Validate two structured JSON response types using Pydantic.
-- Classify questions into five analytical routes and direct non-SQL questions to the relevant workspace.
-- Show generated SQL alongside results for auditability.
-- Use lexical schema retrieval and reusable metric definitions to reduce schema ambiguity.
-- Run deterministic **correlation analysis, Welch's t-test, two-proportion z-test, and time-series forecasting**.
-- Visualize analytical results in Streamlit.
-- Track query activity through a session audit trail.
-- Export analytical results for further analysis.
-- Include Pytest coverage, GitHub Actions CI, and Docker packaging.
-- Include a reproducible **Olist e-commerce case study** with real business findings.
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Programming | Python |
-| Data Analysis | Pandas, NumPy |
-| File Handling | openpyxl, xlrd, PyArrow |
-| SQL Engine | DuckDB |
-| SQL Validation | SQLGlot |
-| Generative AI / LLM | Gemini API, Google Gen AI SDK |
-| Prompt Engineering | System instructions, context injection, task-specific constraints |
-| Structured LLM Output | Pydantic, JSON Schema |
-| Context Retrieval | Lexical schema retrieval, YAML metric definitions |
-| Workflow Automation | Python orchestration, rule-based routing |
-| Statistics | SciPy |
-| Forecasting | Statsmodels |
-| Visualization | Streamlit, Plotly |
-| Testing | Pytest |
-| CI | GitHub Actions |
-| Deployment | Docker, Docker Compose |
-
----
-
-## How the Application Works
-
-The application uses two task-specific LLM prompts, structured responses, schema and metric retrieval, rule-based routing, and independent SQL validation to turn business questions into reviewable analytical results. Excel processing, SQL execution, statistical tests and forecasting are handled by deterministic Python and SQL components.
-
-### Current AI and Automation Architecture
-
-```text
-CSV / Excel / Parquet
-        |
-        v
-Automated Data Loader
-    - File detection and multi-sheet Excel ingestion
-    - Header detection and identifier cleanup
-        |
-        v
-Pandas DataFrames
-        |
-        +----------------------------+
-        |                            |
-        v                            v
-Data Profiling / Quality       DuckDB Registered Tables
-        |                            |
-        v                            |
-Schema Catalog                       |
-        |                            |
-        |   Natural-Language Business Question
-        |                    |
-        |                    v
-        |         Question Router (rule-based)
-        |                    |
-        |                    +-- Forecasting
-        |                    +-- Statistical analysis
-        |                    +-- A/B testing
-        |                    +-- Visualization
-        |                    |   (dedicated Python workspaces)
-        |                    v
-        +----------> SQL Analysis Route
-                             |
-                             v
-                    Context Retrieval
-                    - Lexical schema retrieval (top 14)
-                    - Relevant table and column metadata
-                    - 4 predefined business metrics
-                             |
-                             v
-                    Prompt Engineering
-                    - System instructions and business question
-                    - Retrieved schema and metric definitions
-                    - Read-only SQL and output constraints
-                    - Insufficient-context handling
-                             |
-                             v
-                    Generative AI / Gemini API
-                    - Natural-language-to-SQL generation
-                    - Structured JSON SQL plan
-                             |
-                             v
-                    Pydantic Response Validation
-                             |
-                   Can the question be answered?
-                     |                     |
-                    No                    Yes
-                     |                     |
-                     v                     v
-              Explain limitation      SQLGlot Validator
-                                      - Read-only SQL
-                                      - Registered tables only
-                                      - Block unsafe operations
-                                      - Block external file reads
-                                             |
-                                      Valid query?
-                                      |          |
-                                     No         Yes
-                                      |          |
-                                      v          v
-                               Block / report   DuckDB Execution
-                               validation error  |
-                                                 v
-                                         Query Results
-                                            /       \
-                                           v         v
-                                    Visualization   Result Prompt
-                                                     - Question and SQL
-                                                     - Result preview
-                                                     - Evidence constraints
-                                                            |
-                                                            v
-                                                     Gemini API
-                                                     Grounded Summary
-                                                            |
-                                                            v
-                                                     Pydantic Validation
-                                                            |
-                                                            v
-                                          Streamlit Results and Reporting
-                                          - Visible SQL and result tables
-                                          - AI-generated business insights
-                                          - Charts and result exports
-                                          - Session audit trail
+```mermaid
+flowchart TD
+    A[Customer support messages] --> B[Cleaning, grouping and data splits]
+    B --> C[Domain-adaptive pretraining]
+    B --> D[Weak-labelled supervised training]
+    E[Qwen2.5-0.5B-Instruct] --> C
+    E --> F[Direct LoRA and QLoRA experiments]
+    D --> F
+    C --> G[Domain-adapted LoRA SFT]
+    D --> G
+    G --> H[Targeted continuation fine-tuning]
+    F --> I[Model evaluation]
+    G --> I
+    H --> I
+    I --> J[Selected adapter]
+    K[Streamlit support desk] --> L[FastAPI]
+    L --> M[LangGraph workflow]
+    J --> N[Multi-intent prediction]
+    M --> N
+    N --> O[JSON validation and routing rules]
+    O --> P{Permitted action?}
+    P -->|Uncertain or unsupported| Q[Manual review]
+    P -->|Read-only lookup| R[Order and payment tools]
+    P -->|Refund or cancellation| S[Ownership and policy checks]
+    S -->|Eligible| T[Reviewer approval]
+    S -->|Not eligible| Q
+    T -->|Approved and revalidated| U[Simulated transaction]
+    T -->|Rejected| V[Case closed]
+    R --> W[(PostgreSQL)]
+    U --> W
+    Q --> W
+    V --> W
 ```
 
-The non-SQL routes use dedicated workspaces for deterministic analytics, including Pearson, Spearman and Kendall correlation, Welch's t-test, the two-proportion z-test and exponential-smoothing forecasting. They are routed by rules rather than autonomously executed by an LLM.
+## Technology stack
 
-### Planned AI Workflow (Next Version)
+| Layer | Technology | Purpose |
+| --- | --- | --- |
+| Data preparation | Python | Clean messages, group duplicates and create reproducible splits |
+| Baseline | Scikit-learn, TF-IDF, logistic regression | Compare against a traditional classifier |
+| Language model | Qwen2.5-0.5B-Instruct | Predict one or more customer support intents |
+| Training | PyTorch, Hugging Face Transformers, PEFT | Domain adaptation and supervised fine-tuning |
+| Parameter-efficient training | LoRA, QLoRA | Train adapters while keeping base weights frozen |
+| Quantization | bitsandbytes | Run 4-bit QLoRA experiments on CUDA |
+| Evaluation | Scikit-learn, MLflow | Measure classification performance and record experiments |
+| Workflow | LangGraph | Orchestrate classification, routing and permitted tool execution |
+| Data storage | PostgreSQL, Psycopg | Store orders, payments, tickets, cases and review decisions |
+| API | FastAPI, Uvicorn | Expose ticket, review and monitoring endpoints |
+| Interface | Streamlit, HTTPX, Pandas | Support chat, approval queue, model comparison and monitoring |
+| Testing and packaging | Pytest, Docker, GitHub Actions | Regression tests, container configuration and CI workflow |
 
-The following diagram describes the intended rebuild. These components are not part of the current implementation and will require implementation and testing before they can be reported as completed features.
+## Data preparation
 
-```text
-Business / Financial Question + Approved Data Sources
-        |
-        v
-Automated Data Extraction (Excel / CSV / APIs / Documents)
-        |
-        v
-Data Validation, Sensitive-Field Masking and Metric Checks
-        |
-        v
-Context Retrieval
-    - Business schemas and metric definitions
-    - Document retrieval (RAG)
-        |
-        v
-Prompt Engineering
-    - System instructions and few-shot examples
-    - Versioned prompts and structured output schemas
-        |
-        v
-LLM Planning / Agentic Workflow
-    - Break a request into analytical steps
-    - Select registered tools through function calling
-    - Validate tool arguments and permissions
-        |
-        v
-Controlled Tool Execution
-    - SQL / Python / Excel analysis
-    - Financial calculations and valuation models
-    - Research and report preparation
-        |
-        v
-Output Verification
-    - Reconcile numerical results with source data
-    - Bounded SQL correction and retry
-    - Evidence checks and human approval where required
-        |
-        v
-Grounded Business / Financial Report
-        |
-        v
-Evaluation and Monitoring
-    - SQL execution accuracy and factual consistency
-    - Tool-call success and workflow completion
-    - Prompt comparisons, latency, token usage and cost
-    - Audit records and data-access controls
+The main experiments use real customer messages from the [Customer Support on Twitter dataset](https://www.kaggle.com/datasets/thoughtvector/customer-support-on-twitter), focusing on inbound messages directed to AmazonHelp. The initial Bitext experiments are separate and are not counted as real customer messages.
+
+| Preparation stage | Count |
+| --- | ---: |
+| Original Twitter dataset | 2,811,774 messages |
+| Inbound messages | 1,537,843 |
+| AmazonHelp inbound messages | 76,799 |
+| Unique cleaned AmazonHelp messages | 76,383 |
+| Cleaned message groups | 65,383 |
+| Eligible candidate messages | 76,240 |
+| Candidate training partition | 53,397 |
+| Candidate validation partition | 11,369 |
+| Candidate test partition | 11,474 |
+| DAPT messages | 39,410 |
+| Original expanded SFT training split | 4,694 |
+| Original SFT validation split | 405 |
+
+Messages were normalized, grouped to reduce duplicate leakage, and split before selecting training and evaluation subsets. URLs and user handles were masked along with other detected identifiers. The masking process does not guarantee complete anonymization. The original SFT labels were generated automatically, including a DeBERTa-based weak-labelling stage; they were not all checked by a human.
+
+DAPT and SFT overlap by design: 4,678 messages occur in both original training stages, giving 39,426 distinct messages across those stages rather than their sum. The corrected SFT pool contains 4,840 rows; the continuation run used 576 of these and replay examples, not a complete retraining on all 4,840 rows.
+
+### Intent schema
+
+The model generates a JSON object with an `intents` array. A message can contain multiple intents. An empty array represents a request outside the supported categories.
+
+| Intent | Meaning |
+| --- | --- |
+| `cancel_order` | Cancel an order |
+| `change_shipping_address` | Change a delivery address |
+| `delivered_but_not_received` | Order marked delivered but missing |
+| `delivery_delay` | Late delivery |
+| `exchange_item` | Exchange a product |
+| `get_refund` | Request a refund |
+| `order_not_received` | Expected order has not arrived |
+| `payment_issue` | Payment or charge problem |
+| `product_condition_issue` | Damaged, defective or incorrect product |
+| `recover_password` | Recover a password |
+| `return_item` | Return a product |
+| `subscription_billing` | Subscription billing problem |
+| `track_order` | Check order status |
+| `track_refund` | Check an existing refund |
+
+Example model output:
+
+```json
+{"intents": ["delivery_delay", "order_not_received"]}
 ```
 
-The current application is a working prototype for AI-assisted tabular analysis. The proposed architecture extends it toward multi-step business and financial workflows while keeping numerical calculations outside the LLM. Financial valuation methods, document retrieval, tool calling and autonomous planning are development targets, not verified current capabilities.
+The application preserves the predicted intents for review. It does not execute several tools simply because the model returns multiple labels.
 
----
+## Model training
 
-# Application Workspaces
+Base model: `Qwen/Qwen2.5-0.5B-Instruct` (pinned revision `7ae557604adf67be50417f59c2c2f167def9a775`). The base model was not trained from scratch.
 
-## 1. Ask Copilot
+### Domain-adaptive pretraining (DAPT)
 
-The main workspace lets users ask business questions in plain English.
+Continued causal language modelling on unlabelled support messages to expose Qwen to domain vocabulary and customer writing patterns. LoRA updated 1,081,344 of 495,114,112 parameters (0.2184%).
 
-Example questions:
+| Setting | Value |
+| --- | ---: |
+| Customer messages | 39,410 |
+| Message groups | 33,456 |
+| Corpus tokens including EOS | 1,285,120 |
+| Training sequences | 5,020 |
+| Sequence length | 256 |
+| LoRA rank / alpha | 8 / 16 |
+| LoRA dropout | 0.05 |
+| Epochs | 1 |
+| Training steps | 157 |
+| Final training loss | 3.9112 |
+| Training runtime | 1,737.3 s |
+| Peak allocated GPU memory | 3.953 GiB |
 
-```text
-Which state has the highest late-delivery rate?
-Which product category generated the highest order value?
-How do review scores differ between late and on-time deliveries?
-Show the monthly order trend.
-```
+### Supervised fine-tuning (SFT)
 
-Typical flow:
+Compared direct LoRA, domain-adapted LoRA and QLoRA on 4,694 weak-labelled training examples and 405 weak-labelled validation examples. Training used two epochs, batch size 4, gradient accumulation 4, learning rate 0.0002 and seed 42. The supervised objective masks the prompt tokens and trains the adapter to generate the target JSON response.
 
-```text
-Business Question
-      |
-      v
-Question Router
-      |
-      v
-Relevant Schema Retrieval
-      |
-      v
-Semantic Metric Context
-      |
-      v
-Gemini SQL Generation
-      |
-      v
-SQLGlot Safety Validation
-      |
-      v
-DuckDB Execution
-      |
-      v
-Result + Chart + Narrative
-```
+| Method | Training loss | Validation loss | Training time (s) |
+| --- | ---: | ---: | ---: |
+| Direct LoRA | 0.07862 | 0.03055 | 481.37 |
+| Domain-adapted LoRA | 0.07828 | 0.02738 | 480.45 |
+| QLoRA | 0.08142 | 0.02979 | 801.88 |
 
-Generated SQL remains visible so the analysis can be reviewed, explained, and reproduced. SQL questions follow the automated generation and execution workflow. Forecasting, statistics, A/B testing and visualization questions are classified by the router and directed to the corresponding deterministic workspace; those routes do not automatically invoke an autonomous LLM agent.
+QLoRA used 4-bit NF4 quantization with double quantization in the experiment. The base weights were frozen while adapters were trained.
 
----
+### Targeted continuation
 
-## 2. Executive Dashboard
+The first held-out evaluation identified missed intents, weak multi-intent recognition and poor rejection of unsupported requests. A training-only sample was reviewed with AI assistance, and corrected examples were combined with replay data.
 
-The dashboard provides a quick analytical overview of the active dataset.
+| Setting | Value |
+| --- | ---: |
+| Reviewed examples retained | 192 |
+| Earlier training examples replayed | 384 |
+| Continuation training rows | 576 |
+| Unsupported examples (empty intent array) | 43 |
+| Multi-intent examples | 120 |
+| Epochs | 1 |
+| Batch size / gradient accumulation | 2 / 4 |
+| Learning rate | 0.0001 |
+| Training steps | 72 |
+| Training loss | 0.13778 |
+| CPU training runtime | 1,211.09 s |
 
-Depending on the available fields, it can surface:
+The original adapter was preserved. The continuation adapter was selected after comparing both models on the same development messages with identical routing guards. The reserved final test was not used for training or model selection.
 
-- total rows or orders
-- number of columns
-- data quality score
-- average review score
-- late-delivery rate
-- monthly order trends
-- state-level delivery risk
-- business value metrics
+## Evaluation and inference benchmarking
 
-Dashboard calculations are derived directly from the loaded data.
+Exact match requires the entire predicted intent set to match the reference labels. The following validation comparison uses automatically generated labels, not independently human-verified labels.
 
----
+### Weak-labelled validation (405 samples)
 
-## 3. Data Quality
+| Model | Exact match | Micro F1 | Macro F1 |
+| --- | ---: | ---: | ---: |
+| Qwen zero-shot | 0.00% | 0.00% | 0.00% |
+| Direct LoRA | 91.60% | 93.37% | 88.57% |
+| Domain-adapted LoRA | **93.33%** | **94.94%** | **91.34%** |
+| QLoRA | 91.60% | 93.14% | 86.80% |
 
-The Data Quality workspace profiles each uploaded table.
+Domain-adapted LoRA matched 378 of 405 automatically generated validation labels exactly. This was the highest exact-match result among the tested variants on this split. It should not be interpreted as accuracy on independently annotated customer requests.
 
-Checks include:
+### Quantized inference benchmark
 
-- row and column counts
-- missing values
-- duplicate rows
-- data types
-- cardinality
-- completeness
-- constant columns
-- numeric outliers
-- sample values
-- schema catalog
+Measured on the same 132 non-ambiguous AI-assisted held-out messages. GPU memory refers to peak allocated memory, not the total GPU capacity or whole-system memory.
 
-The application also reports a transparent project-specific data-health score:
+| Metric | Domain-adapted LoRA | QLoRA |
+| --- | ---: | ---: |
+| Peak allocated GPU memory | 0.997 GiB | 0.496 GiB |
+| Inference throughput | 4.732 messages/s | 6.490 messages/s |
+| Total inference time | 27.89 s | 20.34 s |
 
-```text
-0.60 × completeness
-+ 0.25 × (100 - duplicate-row %)
-+ 0.15 × (100 - constant-column %)
-```
+QLoRA used **50.3% less allocated GPU memory** and achieved **37.1% higher throughput** in this benchmark. These are measured differences between the two experimental variants, not guaranteed improvements for all workloads or the selected continuation adapter.
 
-This score is used as an internal prioritization metric and is not presented as an external industry standard.
+### Held-out evaluation and model selection
 
-Boolean columns are profiled as categorical/binary fields and are not subjected to IQR arithmetic.
+The targeted continuation improved exact-match accuracy on supported AI-assisted development messages by 18.75 percentage points (60% relative) and micro F1 by 13.26 percentage points. The final human-labelled evaluation nevertheless showed substantially weaker generalization than the weak-labelled validation experiment. The selected model does not reliably reject unsupported intents; conservative routing sends most requests for manual handling. The final test included 68 scorable messages out of 150 reviewed.
 
----
+See the [full evaluation report](EVALUATION.md) for all measured results, sample counts, model comparisons and routing coverage. This is a local research and portfolio prototype, not a production-ready autonomous support system. A future training target is 90%+ exact-match accuracy on a new human-labelled test set.
 
-## 4. SQL Lab
+## Agentic workflow and business rules
 
-The SQL Lab allows users to write manual DuckDB queries against uploaded tables.
+LangGraph runs a bounded, stateful workflow. The fine-tuned LLM predicts intents; deterministic code chooses permitted tools and checks the action. The project does not claim autonomous LLM planning or unrestricted tool execution.
 
-Example:
+- Validate the model's JSON format and allowed intent names.
+- Preserve multiple intents for manual handling instead of executing conflicting actions.
+- Require explicit routing evidence for supported tools and reject negated or uncertain requests.
+- Restrict order and payment lookups to the authenticated customer.
+- Check refund and cancellation eligibility using database records.
+- Require reviewer approval for simulated writes; recheck policy inside a database transaction before committing.
+- Record ticket state, case events and review decisions for inspection.
 
-```sql
-SELECT
-    customer_state,
-    COUNT(DISTINCT order_id) AS total_orders
-FROM olist_orders
-GROUP BY customer_state
-ORDER BY total_orders DESC;
-```
+Example policy: a refund requires an eligible paid, delivered order within 14 days of delivery. An order must meet the configured cancellation policy before a cancellation can be approved. The demonstration policy and customer identities are fictional. No real refunds or cancellations are performed.
 
-Manual SQL uses the same safety layer as AI-generated SQL.
+## API and support desk
 
-### Allowed
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/health` | API and model status |
+| POST | `/tickets` | Submit a customer message and optional order ID |
+| GET | `/tickets/{case_id}` | Read a ticket's state |
+| GET | `/reviews` | Read the approval queue as a reviewer |
+| POST | `/reviews/{case_id}` | Approve or reject a proposed action |
+| GET | `/metrics` | Inspect recorded application metrics |
 
-```sql
-SELECT *
-FROM orders
-LIMIT 20;
-```
+Protected requests use an `X-API-Key` header. Demo identities distinguish customer and reviewer access.
 
-### Blocked
+Streamlit provides four pages: Support chat, Approval queue, Model evaluation and Monitoring. The chat interface keeps session histories, but each submitted ticket is classified independently; it is not a multi-turn LLM memory system. Monitoring shows recorded application metrics, not continuously measured real-world classification accuracy.
 
-```sql
-DROP TABLE orders;
+## Run locally
 
-DELETE FROM orders;
-
-UPDATE orders
-SET review_score = 5;
-
-SELECT *
-FROM read_csv_auto('/tmp/private.csv');
-
-SELECT 1;
-SELECT 2;
-```
-
----
-
-# SQL Safety
-
-The application uses **SQLGlot** to parse SQL into an Abstract Syntax Tree before DuckDB execution.
-
-The validator checks for:
-
-- multiple statements
-- DDL operations
-- DML operations
-- unsafe commands
-- external file-access functions
-- references to tables that were not registered from uploaded data
-
-This provides a structural safety gate rather than relying only on text matching.
-
----
-
-# Gemini-Powered Natural Language to SQL
-
-Gemini is used for two AI-assisted steps:
-
-1. Generate a structured DuckDB SQL plan from a business question.
-2. Produce a plain-English narrative from the executed SQL result.
-
-## Prompt Engineering
-
-The application separates SQL generation and result summarization into two prompts. Each task has its own system instructions and expected JSON output.
-
-The SQL generation prompt combines:
-
-- The user's natural-language business question.
-- Relevant table and column names, data types, missing-value percentages, cardinality and sample values.
-- Matching business metric definitions from `config/metrics.yml`.
-
-The SQL system instruction contains eight explicit rules. It restricts the model to the supplied schema, requires a single read-only SELECT or CTE query, prohibits unsafe commands and external reads, and instructs the model not to invent fields, joins, dates, units or business definitions. It also handles division by zero, insufficient schema information and readable SQL aliases.
-
-If the available schema cannot answer a question, the model is instructed to return `can_answer=false` with an empty SQL string. These instructions guide generation; the independent SQLGlot validator checks the resulting query before execution.
-
-The result summarization prompt receives the question, executed SQL and a JSON representation of the query result. It asks the model to use only visible evidence, avoid invented causes or numerical claims, disclose limitations and separate observations from suggested next steps.
-
-## Context Retrieval and Business Metrics
-
-`src/schema_retrieval.py` ranks schema entries using lexical overlap between the question and table names, column names and sample values. The default retrieval limit is 14 entries. This keeps the prompt focused on the relevant schema without sending the entire dataset.
-
-`config/metrics.yml` defines four reusable business metrics:
-
-| Metric | Definition |
-|---|---|
-| Order count | Count of distinct order IDs |
-| Total item value | Sum of item price and freight value |
-| Average review score | Average customer review score |
-| Late-delivery rate | Share of delivered orders arriving after the estimated delivery date |
-
-These definitions supply consistent context for SQL generation. The metric implementation and its assumptions still require review when applied to a different dataset.
-
-## Structured LLM Responses
-
-The Gemini API is configured to return JSON matching two Pydantic schemas in `src/llm_agent.py`.
-
-| Schema | Fields |
-|---|---|
-| `SQLGeneration` | `can_answer`, `sql`, `explanation`, `assumptions` |
-| `ResultNarrative` | `answer`, `evidence`, `caveat`, `next_step` |
-
-Both responses are parsed and validated before the application uses them. The result payload includes column names, the total row count and a preview of up to 50 result rows. Missing values in the preview are converted to JSON-compatible nulls.
-
-Schema validation checks response structure, not factual correctness. SQL safety validation and review of the returned data remain separate steps.
-
-## AI-Assisted Workflow Automation
-
-```text
-Business question
-    -> Rule-based question routing
-    -> Relevant schema and metric retrieval
-    -> Task-specific prompt construction
-    -> Gemini structured SQL generation
-    -> Pydantic response validation
-    -> SQLGlot safety validation
-    -> DuckDB execution
-    -> Result table and visualization
-    -> Gemini evidence-based narrative
-```
-
-The router classifies requests into five categories: SQL, forecasting, statistical analysis, A/B testing and visualization. Non-SQL routes direct users to the matching workspace. The architecture combines LLM-assisted generation with deterministic workflow orchestration; it does not implement autonomous multi-agent execution or vector-based RAG.
-
-## Data Accuracy, Traceability and Confidentiality
-
-- SQL is checked independently of the LLM prompt, with restrictions on write operations, multiple statements, external reads and unregistered tables.
-- Business metrics and statistical calculations are computed using SQL or Python, rather than estimated by the language model.
-- Generated SQL and result tables can be inspected alongside AI summaries.
-- Session audit events record the question, route, SQL, row count, status, timestamp and query hash.
-- API credentials are configured through environment variables and must not be committed to Git.
-- Schema context includes sample values, and result summaries send a preview of query results to the Gemini API. Use public, synthetic or approved data only. Sensitive financial or customer information must be removed or masked before using external LLM services. Automated redaction and production access controls are not currently implemented.
-
----
-
-# Statistical Analysis
-
-## Correlation
-
-The Statistics workspace supports:
-
-- Pearson correlation
-- Spearman correlation
-- Kendall correlation
-
----
-
-## Welch's Two-Sample t-Test
-
-Used for comparing a numeric outcome across two groups without assuming equal variances or equal sample sizes.
-
-The implementation returns:
-
-- group sample sizes
-- group means
-- mean difference
-- t-statistic
-- p-value
-- degrees of freedom
-- confidence interval
-- Cohen's d
-
----
-
-## Two-Proportion z-Test
-
-Used for comparing rates such as:
-
-- conversion rate
-- click-through rate
-- success rate
-- experiment response rate
-
-The hypothesis test uses a pooled standard error under the null hypothesis:
-
-```text
-p_pool = (xA + xB) / (nA + nB)
-
-SE_test =
-sqrt(
-    p_pool × (1 - p_pool) ×
-    (1/nA + 1/nB)
-)
-
-z = (pB - pA) / SE_test
-```
-
-The confidence interval uses the unpooled standard error:
-
-```text
-SE_CI =
-sqrt(
-    pA × (1 - pA) / nA
-    +
-    pB × (1 - pB) / nB
-)
-```
-
----
-
-# Forecasting
-
-The forecasting workspace builds an exponential-smoothing baseline from a validated time series.
-
-Workflow:
-
-```text
-Time-Series Data
-      |
-      v
-Date / Frequency Validation
-      |
-      v
-Complete-Series Preparation
-      |
-      v
-Trend / Seasonal Configuration
-      |
-      v
-Forecast
-      |
-      v
-Approximate Residual Band
-```
-
-The displayed interval is based on:
-
-```text
-forecast ± z × residual standard deviation
-```
-
-It is presented as an approximate residual-based band rather than a calibrated probabilistic interval.
-
----
-
-# Real-Data Case Study — Olist E-commerce
-
-The project includes a reproducible case study using the public Brazilian Olist e-commerce dataset.
-
-## Dataset Scale
-
-```text
-Total orders:      99,441
-Delivered orders:  96,470
-Late orders:        7,826
-```
-
----
-
-## Key Findings
-
-### Late Delivery
-
-```text
-Late-delivery rate: 8.11%
-```
-
-7,826 of 96,470 delivered orders arrived after the estimated delivery date.
-
----
-
-### Review Score Difference
-
-Average review score:
-
-```text
-Late deliveries:     2.57 / 5
-On-time deliveries:  4.29 / 5
-```
-
-Difference:
-
-```text
-1.73 review-score points lower for late deliveries
-```
-
-Welch's t-test:
-
-```text
-t-statistic = -89.38
-p-value < 0.001
-95% CI = [-1.767, -1.691]
-Cohen's d = -1.45
-```
-
-The result shows a strong association between late delivery and lower customer review scores.
-
----
-
-### State-Level Delivery Risk
-
-Among states with at least 500 delivered orders:
-
-```text
-Maranhão (MA)
-Late-delivery rate: 19.67%
-Delivered orders:   717
-```
-
-This is more than twice the overall platform late-delivery rate.
-
----
-
-### Seller-Level Delivery Risk
-
-Among sellers with at least 100 delivered orders, the highest observed late-delivery rate was:
-
-```text
-Late-delivery rate:      23.14%
-Delivered seller-orders: 389
-```
-
-This identifies a clear seller-level operational hotspot for further investigation.
-
----
-
-### Product Category Value
-
-Highest category by item price plus freight value:
-
-```text
-health_beauty
-Value: 1,441,248.07 dataset currency units
-```
-
----
-
-### Peak Order Month
-
-```text
-November 2017
-Orders: 7,544
-```
-
----
-
-## Six-Period Order Forecast
-
-The monthly forecasting series uses complete observations through August 2018.
-
-Sparse collection-boundary months are excluded from the training input so they do not dominate the estimated trend.
-
-Training window:
-
-```text
-2016-10 to 2018-08
-22 monthly observations
-```
-
-Forecast:
-
-| Month | Forecast Orders |
-|---|---:|
-| 2018-09 | 6,087 |
-| 2018-10 | 5,915 |
-| 2018-11 | 5,743 |
-| 2018-12 | 5,571 |
-| 2019-01 | 5,400 |
-| 2019-02 | 5,228 |
-
-Because the training window contains fewer than 24 complete monthly observations, annual seasonality is not forced into the baseline model.
-
----
-
-## Business Recommendation
-
-The analysis suggests prioritizing operational investigation in the highest-risk states and sellers before applying platform-wide delivery changes.
-
-Recommended next steps:
-
-- review seller fulfillment performance
-- investigate carrier and route-level delays
-- compare delay patterns by geography
-- monitor sellers with consistently high late-delivery rates
-- track review-score changes after logistics interventions
-- test more realistic delivery-date estimates where appropriate
-
-The late-delivery and review-score relationship is described as an **association**, not proof of causality.
-
----
-
-# Run the Olist Case Study
-
-Download the public dataset:
-
-```powershell
-python scripts\download_olist.py
-```
-
-Prepare the order-level Streamlit demo:
-
-```powershell
-python scripts\prepare_olist_demo.py
-```
-
-Run the case study:
-
-```powershell
-python scripts\run_olist_case_study.py
-```
-
-Generated analytical outputs are written to:
-
-```text
-artifacts/
-```
-
-Typical outputs include:
-
-```text
-olist_findings.json
-olist_order_forecast.csv
-olist_state_delivery.csv
-olist_seller_delivery.csv
-olist_category_value.csv
-```
-
----
-
-# Project Structure
-
-```text
-ai-data-analyst-copilot/
-│
-├── .github/
-│   └── workflows/
-│       └── tests.yml
-│
-├── app/
-│   └── streamlit_app.py
-│
-├── artifacts/
-│
-├── config/
-│   └── metrics.yml
-│
-├── data/
-│
-├── docs/
-│   └── screenshots/
-│       ├── copilot_home.png
-│       ├── SQL Lab.png
-│       └── ForeCasting.png
-│
-├── evaluation/
-│   └── questions.yml
-│
-├── sample_data/
-│
-├── scripts/
-│   ├── download_olist.py
-│   ├── prepare_olist_demo.py
-│   ├── run_evaluation.py
-│   └── run_olist_case_study.py
-│
-├── src/
-│   ├── __init__.py
-│   ├── audit.py
-│   ├── data_loader.py
-│   ├── data_quality.py
-│   ├── experiment_analysis.py
-│   ├── forecasting.py
-│   ├── llm_agent.py
-│   ├── orchestrator.py
-│   ├── profiler.py
-│   ├── router.py
-│   ├── schema_retrieval.py
-│   ├── semantic_layer.py
-│   ├── sql_engine.py
-│   ├── statistics.py
-│   └── visualization.py
-│
-├── tests/
-│
-├── .env.example
-├── .gitignore
-├── case_study.md
-├── docker-compose.yml
-├── Dockerfile
-├── pyproject.toml
-├── README.md
-└── requirements.txt
-```
-
-Local runtime folders such as `.venv/`, `.pytest_cache/`, and `__pycache__/` should remain outside Git version control.
-
----
-
-# Setup
-
-## Windows PowerShell
-
-Open the folder that directly contains:
-
-```text
-app/
-src/
-scripts/
-requirements.txt
-```
-
-Create a virtual environment:
+Use Python 3.10 or 3.11, PostgreSQL and the saved adapters. The following PowerShell commands assume the existing local PostgreSQL setup, including the `support_user` role, `support_ticket_ai` application database, `support_ticket_ai_test` test database and password file. A fresh environment needs those databases and appropriate schema permissions before running the app or integration tests. Do not commit database passwords or API keys.
 
 ```powershell
 python -m venv .venv
-```
-
-Activate it:
-
-```powershell
 .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-ml.txt
+
+$env:PGHOST = "localhost"
+$env:PGPORT = "5432"
+$env:PGUSER = "support_user"
+$env:PGDATABASE = "support_ticket_ai"
+$env:PGPASSFILE = "$env:APPDATA\postgresql\pgpass.conf"
 ```
 
-Upgrade pip:
+For trained-model inference, the selected adapter directory must contain its weights, tokenizer and training metadata. The pinned base model is loaded from the Hugging Face cache or downloaded if it is not already present.
 
 ```powershell
-python -m pip install --upgrade pip
+$env:SUPPORT_MODEL = "domain-lora"
+$env:SUPPORT_ADAPTER = "artifacts/targeted_sft_adapter"
+$env:SUPPORT_DEVICE = "cpu"
+$env:SUPPORT_GRAPH = "1"
+python -m uvicorn support.api:app --host 127.0.0.1 --port 8000
 ```
 
-Install dependencies:
+In a second activated terminal:
 
 ```powershell
-python -m pip install -r requirements.txt --index-url https://pypi.org/simple
+$env:SUPPORT_API_URL = "http://127.0.0.1:8000"
+python -m streamlit run app.py --server.address 127.0.0.1
 ```
 
----
+Open `http://127.0.0.1:8501` for the support desk or `http://127.0.0.1:8000/docs` for the API documentation. Use the configured local demo credentials. Keep the service bound to localhost; the current authentication scheme is not intended for public use.
 
-## Gemini API Configuration
+For a deterministic workflow demonstration without downloading Qwen, use `$env:SUPPORT_MODEL = "demo"` before starting the API. Demo results do not measure trained-model performance.
 
-Set the Gemini API key in the same PowerShell session:
+## Testing and experiment tracking
+
+Run the application tests against the configured PostgreSQL test database:
 
 ```powershell
-$env:GEMINI_API_KEY="your_api_key_here"
+python -m pytest -q
+python -m support.check_workflow --method demo --graph
 ```
 
-Optional model override:
+The latest local regression run completed with `40 passed in 24.83s`. Tests cover data splits, model output parsing, routing safeguards, API validation, customer isolation, review permissions, refund and cancellation policy checks, and competing proposals. The scripted rule-based demo passed 9/9 cases with no unauthorized simulated writes. These are application regression results, not classification accuracy.
+
+To inspect recorded experiments:
 
 ```powershell
-$env:GEMINI_MODEL="your_gemini_model"
+python -m support.track_experiments
+mlflow ui --backend-store-uri sqlite:///artifacts/mlflow.db --host 127.0.0.1 --port 5000
 ```
 
-Verify that the key is available:
+The existing MLflow import records 12 completed runs from saved training and evaluation reports. It does not retrain models. The targeted continuation and final human evaluation are stored separately in their JSON reports; they are not included in the 12 imported runs.
+
+### Reproduce evaluation stages
+
+With the corresponding local data, reports and adapters available:
 
 ```powershell
-python -c "import os; print('Gemini configured:', bool(os.getenv('GEMINI_API_KEY')))"
+python -m support.evaluate_heldout
+python -m support.evaluate_reliability
+python -m support.evaluate_targeted
 ```
 
-Expected output:
+The targeted training command is `python -m support.train_targeted`. It requires the original domain adapter, development report and exact prepared continuation dataset. It refuses to overwrite the existing continuation adapter. The final-test script (`python -m support.evaluate_final_test`) also refuses to overwrite its existing report. Keep the original held-out results; do not repeatedly tune against the final test.
+
+## Repository structure
 
 ```text
-Gemini configured: True
+support-ticket-ai/
+├── app.py                     # Streamlit support desk
+├── support/
+│   ├── api.py                 # FastAPI service
+│   ├── workflow.py            # LangGraph, tools, policy and PostgreSQL
+│   ├── models.py              # Model loading, predictions and routing guards
+│   ├── settings.py            # Model, paths and intent configuration
+│   ├── data.py                # Data preparation and splits
+│   ├── train.py               # Baseline and adapter training
+│   ├── train_targeted.py      # Targeted continuation
+│   ├── evaluate*.py          # Model and reliability evaluation scripts
+│   ├── annotate*.py          # Annotation utilities
+│   ├── prepare*.py           # Development and training review preparation
+│   ├── merge_targeted_training.py
+│   ├── check_workflow.py      # Scripted workflow checks
+│   └── track_experiments.py   # MLflow import
+├── tests/                     # Automated regression tests
+├── data/                      # Local datasets and split manifests
+├── artifacts/                 # Local adapters, metrics and MLflow records
+├── .github/workflows/         # CI configuration
+├── Dockerfile                 # Demo container configuration
+├── requirements.txt
+├── requirements-ml.txt
+├── DATA_SOURCE.md
+├── RUN_GUIDE.md
+├── EVALUATION.md
+├── interface.png
+└── README.md
 ```
 
-Never commit a real API key to GitHub.
+Additional labelling and data-audit scripts are retained for reproducibility.
 
----
+### Local experiment records
 
-# Run the Streamlit App
+| File or directory under `artifacts/` | Contents |
+| --- | --- |
+| `qwen_domain_adapter/` | DAPT adapter and training metadata |
+| `direct_sft_adapter/` | Direct LoRA SFT adapter |
+| `domain_sft_adapter/` | Domain-adapted LoRA SFT adapter |
+| `qlora_sft_adapter/` | QLoRA experiment adapter |
+| `targeted_sft_adapter/` | Selected continuation adapter |
+| `llm_validation.json` | Weak-labelled validation comparison |
+| `llm_heldout_ai_assisted.json` | Initial held-out comparison and GPU benchmark |
+| `reliability_dev_results.json` | Original development evaluation |
+| `reliability_dev_improved.json` | Alternate prompt experiment (not selected) |
+| `reliability_targeted_results.json` | Continuation comparison |
+| `reliability_final_results.json` | Human-labelled held-out evaluation |
+| `workflow-demo-direct.json`, `workflow-demo-graph.json` | Scripted workflow reports |
+| `mlflow.db`, `mlflow_artifacts/` | Local experiment tracking |
 
-From the project folder containing the `app` directory:
+Raw customer messages, annotations, per-example prediction reports, model weights, credentials, virtual environments and local databases should remain outside the public repository. Publish only reviewed aggregate metrics and synthetic demonstrations. The Twitter dataset's stated CC BY-NC-SA 4.0 terms and the upstream model license need to be reviewed before distributing derived data or adapters.
 
-```powershell
-python -m streamlit run app\streamlit_app.py
-```
+## Current status and limitations
 
-or:
+- Local model training, comparative benchmarks, PostgreSQL integration and application tests are complete.
+- The selected model requires further training to improve held-out intent classification and unsupported-intent rejection. Conservative routing currently sends most tickets to manual review.
+- Original training and validation labels were weak labels; the later AI-assisted review is not equivalent to independent human annotation.
+- Final test results use a single annotator and exclude 82 ambiguous examples. A larger, consistently labelled test set with a second reviewer would improve evaluation quality.
+- GPU training and inference benchmarks were completed, but some later local CUDA inference runs were unstable. CPU was used for the final evaluation.
+- Docker and GitHub Actions configuration are present. Hosted deployment and successful remote CI execution have not been verified. The existing demo container is not a verified trained-model deployment.
+- Order records and approvals are simulated. There is no external payment gateway, real customer authentication or production SLA.
 
-```powershell
-streamlit run app\streamlit_app.py
-```
-
-The application will normally be available at:
-
-```text
-http://localhost:8501
-```
-
-Stop it with:
-
-```text
-Ctrl + C
-```
-
----
-
-# Run Tests
-
-```powershell
-pytest -q
-```
-
-The test suite covers core project components including:
-
-- SQL validation
-- registered-table controls
-- data ingestion
-- Excel handling
-- profiling
-- data quality
-- statistical functions
-- forecasting
-- experiment calculations
-- schema retrieval
-- routing
-- visualization
-- audit behavior
-
----
-
-# AI Evaluation and Testing
-
-## Router Evaluation
-
-Run:
-
-```powershell
-python scripts\run_evaluation.py
-```
-
-The evaluation question set is stored in `evaluation/questions.yml`. It contains 10 questions across five routing categories, with two questions per category. It is a regression test for the deterministic router, not a measurement of Gemini accuracy.
-
-## Recorded Local Results
-
-| Measurement | Result |
-|---|---:|
-| Automated tests passed | 57 |
-| Skipped test modules | 1 |
-| LLM component tests passed | 5 |
-| Routing benchmark | 10/10 (100%) |
-| Routing categories | 5 |
-| Supported file formats | 4 |
-| Predefined business metrics | 4 |
-| Structured LLM response schemas | 2 |
-
-The local run skipped the SQL test module because DuckDB was unavailable in the test environment. The five LLM component tests cover response parsing, required fields, prompt construction, null handling in result payloads and model configuration. They do not call Gemini or measure generated SQL accuracy.
-
-Live LLM evaluation, including SQL execution accuracy and the factual consistency of generated summaries, has not been measured. The reported routing score applies only to the small, predefined benchmark.
-
----
-
-# GitHub Actions
-
-The repository includes a GitHub Actions workflow under:
-
-```text
-.github/workflows/
-```
-
-The workflow can run automated checks when code is pushed or a pull request is opened.
-
-After publishing the repository, a CI badge can be added using the actual GitHub repository path:
-
-```markdown
-![tests](https://github.com/<username>/<repo>/actions/workflows/tests.yml/badge.svg)
-```
-
----
-
-# Docker
-
-Run the application with Docker Compose:
-
-```bash
-docker compose up --build
-```
-
-Streamlit is exposed on:
-
-```text
-8501
-```
-
----
-
-# Why This Project Is Relevant to AI and Business Analytics
-
-The application demonstrates how generative AI can be integrated into a business data workflow without replacing deterministic calculations. It combines LLM API integration, prompt engineering, structured response validation, Excel processing, SQL automation, data quality checks, statistical analysis and reporting.
-
-A business user can ask a question in plain English, inspect the generated query, review the underlying results and read a summary of the available evidence. The same workflow design can be adapted to other tabular business datasets, including financial data, subject to correct metric definitions and data controls.
-
-# Interview Summary
-
-**Problem:** Business analysts often move between Excel, SQL, Python scripts and reporting tools. LLM-generated analysis also needs checks to ensure that queries and conclusions are based on the available data.
-
-**Approach:** Build a Streamlit application that loads and profiles tabular data, retrieves relevant schema and business metric context, constructs constrained prompts, generates structured SQL through Gemini, validates queries before DuckDB execution and summarizes query results using the LLM. Statistical tests and forecasting remain deterministic.
-
-**Result:** The local evaluation recorded 57 passing tests, including five LLM component tests, and correctly classified 10 of 10 benchmark questions across five routes. The Olist case study provides a separate demonstration using 99,441 real e-commerce orders. Live Gemini accuracy has not been measured.
-
----
-
-# Resume Summary
-
-**AI Data Analyst Copilot** | Python, Generative AI, LLMs, Gemini API, Prompt Engineering, Pydantic, SQL, DuckDB, SQLGlot, Pandas, Excel, Streamlit
-
-- Developed a generative AI copilot using the Gemini API, task-specific prompts, lexical schema retrieval and four predefined business metrics to generate SQL and evidence-based summaries through two structured LLM response schemas.
-- Implemented rule-based routing across five analytical workflows, correctly classifying 10 of 10 benchmark business questions, and automated the SQL workflow from prompt construction through query execution and result summarization.
-- Integrated data processing for four file formats, including multi-sheet Excel workbooks, with SQL safety checks, structured response validation and audit logging; recorded 57 passing local tests, including five LLM component tests.
-
----
-
-# Planned AI and Automation Improvements
-
-The following items are planned extensions, not features of the current implementation:
-
-- Expand prompt evaluation with business questions, expected SQL results and tests for insufficient context, ambiguous requests and unsupported metrics.
-- Measure live LLM SQL execution accuracy, numerical consistency of summaries, latency and API token usage.
-- Extend the workflow orchestrator to execute supported analytical steps automatically, with explicit parameter validation and human review where needed.
-- Add automated financial spreadsheet validation, reconciliation and reporting using public or synthetic data and documented business definitions.
-- Add sensitive-field masking before external LLM calls and stronger controls for data access and audit retention.
-- Add few-shot examples, versioned prompt templates and comparative prompt testing.
-- Implement LLM function calling with registered analytical tools, validated arguments and explicit execution permissions.
-- Add bounded multi-step agentic workflows, SQL correction and retries, with human approval for sensitive operations.
-- Add document retrieval (RAG) for approved business and financial documents, with source citations.
-- Extend extraction to approved financial data APIs and research documents, and test financial models against documented assumptions and reference calculations.
-- Test prompt injection, unsupported claims and sensitive-data handling; track tool-call success, workflow completion and API cost.
-
-These extensions would support further work in AI-assisted business and financial analysis. Financial valuation models, autonomous agents and production-grade confidentiality controls are outside the current scope.
-
----
-
-# Analytical Boundaries
-
-The project keeps its claims narrow and explainable:
-
-- lexical schema retrieval is not presented as vector RAG
-- the deterministic router is not presented as a multi-agent system
-- structured LLM responses and prompt constraints do not guarantee factual accuracy
-- the routing benchmark is not a live LLM accuracy measurement
-- financial analysis extensions and automated redaction are planned, not implemented
-- the custom data-health score is not presented as an industry standard
-- late delivery and review score are described as associated, not proven causal
-- forecast residual bands are not presented as calibrated probabilistic intervals
-
----
-
-## Author
-
-**Vinay Reddy**  
-Data Analyst | SQL | Python | Excel | Power BI | Tableau | Generative AI | Prompt Engineering | AI-Assisted Analytics
+Future work: improve label quality and coverage, train a better adapter using the existing stack, and evaluate it on a new reserved human-labelled test. The target is 90%+ exact-match accuracy, with separate checks for unsupported requests and safe tool coverage. This is a target, not a measured result.
